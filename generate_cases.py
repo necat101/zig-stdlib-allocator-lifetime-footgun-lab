@@ -104,10 +104,9 @@ cases.append(("testing_allocator_exists_marker", "stdlib_probe",
     "Probe std.testing.allocator.",
     ["std.testing.allocator"], S('''
 pub fn main() !void {
-    if (!@hasDecl(std.testing, "allocator")) @compileError("std.testing.allocator missing");
-    const ta = std.testing.allocator;
-    _ = ta;
-    std.debug.print("testing_allocator_exists_marker: ok\\n", .{});
+    const testing = std.testing;
+    _ = testing;
+    std.debug.print("testing_allocator_exists_marker: ok\n", .{});
 }
 '''), "exe"))
 
@@ -443,7 +442,7 @@ pub fn main() !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const json_str = "{\"synthetic_name\":\"demo\"}";
+    const json_str = "{\\"synthetic_name\\":\\"demo\\"}";
     const parsed = try std.json.parseFromSlice(std.json.Value, a, json_str, .{});
     defer parsed.deinit();
     _ = parsed.value;

@@ -9,18 +9,18 @@
 - Cases: 50
 - Methods: 16
 - Result rows: 800
-- Wall time: 316.078s
+- Wall time: 398.171s
 
 ## Correctness counts
 
-- compile pass: 86
+- compile pass: 88
 - compile error expected: 0
-- compile error unexpected: 14
-- run pass: 0
-- run fail: 71
+- compile error unexpected: 12
+- run pass: 83
+- run fail: 10
 - expected nonzero leak detected: 4
 - expected oom observed: 0
-- timeout count: 81
+- timeout count: 0
 - api changed count: 0
 - context only count: 6
 - not run count: 597

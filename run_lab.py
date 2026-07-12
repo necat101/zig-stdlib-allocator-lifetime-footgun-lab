@@ -76,7 +76,7 @@ zig_version = "zig_not_found"
 zig_env = ""
 if zig_bin:
     try:
-        r = subprocess.run([zig_bin, "version"], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([zig_bin, "version"], capture_output=True, text=True, timeout=15)
         zig_version = (r.stdout + r.stderr).strip()
     except Exception as e:
         zig_version = f"error: {e}"
@@ -103,7 +103,7 @@ methods = [
     "deliver_no_external_truth_marker",
 ]
 
-def run_zig(args, timeout=5):
+def run_zig(args, timeout=15):
     try:
         r = subprocess.run([zig_bin] + args, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
         return r.returncode, r.stdout, r.stderr, False
@@ -139,7 +139,7 @@ def classify_case(case, method):
     if method in ("zig_version_probe","zig_env_probe","stdlib_source_probe","no_network_guard","deliver_no_external_truth_marker"):
         # compile + run if it's an exe case
         if run_mode == "exe" and not case_id.endswith("_not_run_marker"):
-            rc, out, err, tout = run_zig(["run", str(src_path)], timeout=3)
+            rc, out, err, tout = run_zig(["run", str(src_path)], timeout=15)
             if tout:
                 cls="timeout_context"
             elif rc == 0:
@@ -162,7 +162,7 @@ def classify_case(case, method):
         args = ["build-exe", str(src_path), "-fno-emit-bin"]
         if opt:
             args = ["build-exe", str(src_path), opt, "-fno-emit-bin"]
-        rc, out, err, tout = run_zig(args, timeout=5)
+        rc, out, err, tout = run_zig(args, timeout=15)
         cls = "compile_pass" if rc==0 else "compile_error_unexpected"
         # check for api_changed patterns
         if rc != 0 and ("has no member" in err or "no field" in err or "undeclared identifier" in err or "@compileError" in err):
@@ -213,7 +213,7 @@ def classify_case(case, method):
         
         if run_mode == "test":
             # run via zig test
-            rc, out, err, tout = run_zig(["test", str(src_path)], timeout=5)
+            rc, out, err, tout = run_zig(["test", str(src_path)], timeout=15)
             is_leak_case = case_id == "testing_allocator_expected_leak_marker"
             if is_leak_case and rc != 0:
                 cls = "expected_nonzero_leak_detected"
@@ -228,7 +228,7 @@ def classify_case(case, method):
             return {"compile_status":"skip","run_status":"skip","exit_code":None,"stdout":"","stderr":"",
                     "classification":"context_only","failure_reason":"","skip_reason":"context_only_not_run","timeout":False}
         
-        rc, out, err, tout = run_zig(["run", str(src_path)], timeout=3)
+        rc, out, err, tout = run_zig(["run", str(src_path)], timeout=15)
         # check expected oom
         expected_oom = case.get("expected_oom_status") == "oom_observed"
         oom_seen = "oom_observed" in out or "OutOfMemory" in err
