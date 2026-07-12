@@ -1,0 +1,963 @@
+[
+  {
+    "id": 40682863,
+    "by": "PaulHoule",
+    "title": "Leveraging Zig's Allocators",
+    "url": "https://www.openmymind.net/Leveraging-Zigs-Allocators/",
+    "time": 1718386487,
+    "type": "story",
+    "descendants": 115
+  },
+  {
+    "id": 40690367,
+    "by": "eknkc",
+    "parent": 40682863,
+    "time": 1718465339,
+    "type": "comment",
+    "text": "I think the last sample needs a `fba.reset()` call in between requests.\n\nBTW, I used zig a lot recently and the opaque allocator system is great. You can create weird wrappers and stuff.\n\nFor example, the standard library json parser will parse json, deserialize a type that you requested (say, a struct). But it needs to allocate stuff. So it creates an arena for that specific operation and returns a wrapper that has a `deinit` method. Calling it deinits the arena so you essentially free everything in your graph of structs, arrays etc. And since it receives an upstream allocator for the arena, you could pass in any allocator. A fixed stack allocator if you wish to use stack space, another arena, maybe jemalloc wrapper. A test allocator that checks for memory leaks.. Whatever."
+  },
+  {
+    "id": 40690220,
+    "by": "gizmo",
+    "parent": 40682863,
+    "time": 1718463650,
+    "type": "comment",
+    "text": "I'm not 100% sure how Zig allocators work but it looks like the arena memory is getting re-used without zeroing the memory? With slight memory corruption freed memory from a previous request can end up leaking. That's not great.\n\nEven if you don't have process isolation between workers (which is generally what you want) then you can still put memory arenas far apart in virtual memory, make use of inaccessible guard pages, and take other precautions to prevent catastrophic memory corruption."
+  },
+  {
+    "id": 40689870,
+    "by": "skybrian",
+    "parent": 40682863,
+    "time": 1718460037,
+    "type": "comment",
+    "text": "Is there a reason why someone wouldn't use retain_with_limit or is doing without it just an exercise?"
+  },
+  {
+    "id": 40695442,
+    "by": "cageface",
+    "parent": 40682863,
+    "time": 1718524614,
+    "type": "comment",
+    "text": "I have to admit I don\u2019t really understand the problem Zig is trying to solve. If you\u2019re not trying at the language level to address the core problems of C/C++, like Rust is, then it seems like you\u2019re just making a more ergonomic version of those languages and that\u2019s not enough to overcome how deeply entrenched they are."
+  },
+  {
+    "id": 40689794,
+    "by": null,
+    "parent": 40682863,
+    "time": 1718459357,
+    "type": "comment",
+    "text": ""
+  },
+  {
+    "id": 40692713,
+    "by": "_9hey",
+    "parent": 40682863,
+    "time": 1718485701,
+    "type": "comment",
+    "text": "Has anyone here used zig with Bazel?"
+  },
+  {
+    "id": 40689934,
+    "by": "mikemitchelldev",
+    "parent": 40682863,
+    "time": 1718460653,
+    "type": "comment",
+    "text": "Off topic but I wish Go had chosen to use fn rather than func"
+  },
+  {
+    "id": 40689856,
+    "by": "lionkor",
+    "parent": 40682863,
+    "time": 1718459913,
+    "type": "comment",
+    "text": "I love the way Zig does allocators, when you compare it to Rust where allocation failures just panic (rolls eyes)"
+  },
+  {
+    "id": 40691994,
+    "by": "Jimiliyaa",
+    "parent": 40682863,
+    "time": 1718478757,
+    "type": "comment",
+    "text": "[flagged]"
+  },
+  {
+    "id": 40690770,
+    "by": "ctxcode",
+    "parent": 40682863,
+    "time": 1718469062,
+    "type": "comment",
+    "text": "These kind of tactics work for simple examples. In real world http servers you'll retain memory across requests (caches) and you'll need a way to handle blocking io. That's why most commonly we use GC'd/ownership languages for this + things like goroutines/tokio/etc.. web devs dont want to deal with memory themselfs."
+  },
+  {
+    "id": 40690968,
+    "by": "hinkley",
+    "parent": 40690367,
+    "time": 1718470751,
+    "type": "comment",
+    "text": "When I read json I always end up holding onto values from some of the keys. Sometimes the keys too if the node is abstract enough.\n\nI assume the receiver then has to know it has to clone all of those values, yes?\n\nThat seems a little tricky for general code and moreso for unit tests."
+  },
+  {
+    "id": 40691004,
+    "by": "CyberDildonics",
+    "parent": 40690367,
+    "time": 1718471161,
+    "type": "comment",
+    "text": "Why wouldn't this be better done with a class that takes care of its memory when it goes out of scope?"
+  },
+  {
+    "id": 40690715,
+    "by": "latch",
+    "parent": 40690367,
+    "time": 1718468663,
+    "type": "comment",
+    "text": "fixed, thanks."
+  },
+  {
+    "id": 40690287,
+    "by": "eknkc",
+    "parent": 40690220,
+    "time": 1718464385,
+    "type": "comment",
+    "text": "I guess you could place a zeroing allocator wrapper in between the arena and it's underlying allocator. That would write zero to anything that's getting freed. Arena deinit will free anything allocated from the underlying allocator so upon completion of each request, used memory would be zeroed before returned back to the main allocator.\n\nAnd that handler signature would still be the same. Which is the he whole point of this article so, yay."
+  },
+  {
+    "id": 40690890,
+    "by": "samatman",
+    "parent": 40690220,
+    "time": 1718470046,
+    "type": "comment",
+    "text": "I once spent an utterly baffling afternoon trying to figure out why my benchmark for a reverse iteration across a rope data structure in Julia was finishing way too fast. I was perf tuning it, and while it would have been lovely if my implementation was actually 50 times faster than reverse iterating a native String type, I didn't buy it.\n\nFinally figured it out: I flipped a sign in the reverse iterator, so it was allocating a bunch of memory and immediately hitting the margin of the Vector, and returning it with most of the bytes undefined.  Why didn't I catch it sooner? Well, I kept running the benchmark, which allocated a reverse buffer for the String version, which GC released, then I ran the buggy code... and the GC picked up the recently freed correct data and handed it back to me! Oops.\n\nOf course, if you want to avoid that risk in Zig, you just write a ZeroOnFreeAllocator, which zeros out your memory when you free it. It's a drop in replacement for anything which needs an allocator, job done."
+  },
+  {
+    "id": 40692997,
+    "by": "hansvm",
+    "parent": 40690220,
+    "time": 1718488677,
+    "type": "comment",
+    "text": "In my Zig servers I'm using a similar arena-based (with resetting) strategy. It's not as bad as you'd imagine:\n\nThe current alloc implementation memsets under the hood. There are ongoing discussions about the right way to remove that performance overhead, but safety comes first.\n\nAny sane implementation has an arena per request and per connection anyway, not shared between processes. You don't have bonkers aliasing bugs because the OS would have panicked before handing out that memory.\n\nZig has a lot of small features designed to make memory corruption an unhappy code path. I've had one corruption bug out of a lot of Zig code the last few years. It was from a misunderstanding of async (a classic stack pointer leak disguised by a confusion over async syntax). It's not an issue since async is gone from the language, and that sort of thing is normally turned into a compiler error anyway as soon as somebody reports it."
+  },
+  {
+    "id": 40690471,
+    "by": "KerrAvon",
+    "parent": 40690220,
+    "time": 1718466418,
+    "type": "comment",
+    "text": "That\u2019s not specific to Zig \u2014 local heap allocators generally don\u2019t zero deallocated memory \u2014 that\u2019s a significant, unnecessary performance hit.\n\nIf you need data to be isolated when memory is corrupt, you need it to be isolated always."
+  },
+  {
+    "id": 40690379,
+    "by": "nurpax",
+    "parent": 40690220,
+    "time": 1718465455,
+    "type": "comment",
+    "text": "The same can happen with C malloc/free too."
+  },
+  {
+    "id": 40690601,
+    "by": "jedisct1",
+    "parent": 40690220,
+    "time": 1718467549,
+    "type": "comment",
+    "text": "Zig allocators can be composed, so adding zeroization would be trivial."
+  },
+  {
+    "id": 40690532,
+    "by": "keybored",
+    "parent": 40690220,
+    "time": 1718466913,
+    "type": "comment",
+    "text": "Deinit in O(1) seems to be a big attraction of arenas."
+  },
+  {
+    "id": 40691824,
+    "by": "tapirl",
+    "parent": 40690220,
+    "time": 1718477350,
+    "type": "comment",
+    "text": "If needed, you should zero memory on allocation succeeds, instead of zeroing it after it is freed."
+  },
+  {
+    "id": 40692367,
+    "by": "saagarjha",
+    "parent": 40690220,
+    "time": 1718482132,
+    "type": "comment",
+    "text": "Guard pages are not enough to prevent memory corruption across requests."
+  },
+  {
+    "id": 40690763,
+    "by": "latch",
+    "parent": 40689870,
+    "time": 1718469025,
+    "type": "comment",
+    "text": "The inspiration for the post came from my httpz library. The fallback using a FixedBufferAllocator + ArenaAllocator is used. The fixed buffer is a thread local. But the arena allocators belong to connections, of which there could be thousands.\n\nYou might have 1 fixed buffer, for N (500+) ArenaAllocators (but only being used per one at a time). This allows you to allocate a relatively large fixed buffer since you have relatively few threads.\n\nIf you just used retain_with_limit, then you'd either have to have a much smaller retained size, or you'd need a lot more memory.\n\nhttps://github.com/karlseguin/http.zig/blob/c8b04e3fef5abf32..."
+  },
+  {
+    "id": 40696151,
+    "by": "vanderZwan",
+    "parent": 40695442,
+    "time": 1718535786,
+    "type": "comment",
+    "text": "Disclaimer: I don't really write i anything in any of the four languages mentioned, so this is just my impression from the outsid looking in, but I'm sure that for many people the ergonomics are one of the core problems of C/C++.\n\nMatklad also had an interesting take in one of their blogs: if you have to write unsafe code, then Zig is actually both a more ergonomic language than Rust, and easier to write \"safe\" unsafe code in."
+  },
+  {
+    "id": 40695542,
+    "by": "lionkor",
+    "parent": 40695442,
+    "time": 1718526041,
+    "type": "comment",
+    "text": "Zigs tight C integration makes it easy to just start using Zig in an existing C codebase, which is a great way to overcome the challenges you've mentioned. It doesn't need to replace C all at once, just slowly."
+  },
+  {
+    "id": 40696058,
+    "by": "anonymoushn",
+    "parent": 40695442,
+    "time": 1718534409,
+    "type": "comment",
+    "text": "A couple years ago I evaluated Rust for a low-latency application that does math and has a websocket and http client. I didn't use Rust because basically every library for speaking these protocols thought that it was fine to call the global allocator, or run UTF-8 validation on the returned buffers, or pull in a huge async runtime, etc."
+  },
+  {
+    "id": 40697644,
+    "by": "jedisct1",
+    "parent": 40695442,
+    "time": 1718550646,
+    "type": "comment",
+    "text": "Along with Go, it's the most please and most productive language I've used for the past 10 years.\n\nAnd I honestly think I'd have completely stopped writing code if I hadn't discovered Zig, after Rust made me hate what I used to love."
+  },
+  {
+    "id": 40696301,
+    "by": "pjmlp",
+    "parent": 40695442,
+    "time": 1718537769,
+    "type": "comment",
+    "text": "Basically it is Modula-2 with a C facelift, and compile time metaprogramming, for those that want Safe C.\n\nWhich means, while the safety is much better than raw C, with proper strings and arrays, alongside stronger type system, it still has UAF as possible gotcha."
+  },
+  {
+    "id": 40693035,
+    "by": "hansvm",
+    "parent": 40692713,
+    "time": 1718489093,
+    "type": "comment",
+    "text": "Not me, not yet, and it's been a few years since I've used Blaze.\n\nIt ought to be fairly straightforward. Zig is an easy dependency to either vendor or install on a given system/code-base (much more painful currently if you want Blaze to also build Zig itself), and at a bare minimum you could just add BUILD steps for each of the artifacts define in build.zig.\n\nThings get more interesting if you want to take advantage of Zig's caching, especially once incremental compilation is fully released. It's a fast enough compilation step that perhaps you could totally ignore Zig's caching for now and wait to see how that feature shapes up before making any hard decisions, but my spidey senses say that'll be a nontrivial amount of work for _somebody_ to integrate those two ideas."
+  },
+  {
+    "id": 40725991,
+    "by": "kristoff_it",
+    "parent": 40692713,
+    "time": 1718784393,
+    "type": "comment",
+    "text": "Uber has https://github.com/uber/hermetic_cc_toolchain"
+  },
+  {
+    "id": 40690941,
+    "by": "samatman",
+    "parent": 40689934,
+    "time": 1718470590,
+    "type": "comment",
+    "text": "I happen to agree. When I see 'fn' I \"hear\" function, when I see 'func' I hear \"funk, but misspelled\".\n\nAlso, with four space indentation (or for Go, a four space tabset), 'func' aligns right where the code begins, pushing the function name off one space to the right.  For 'fn' the function name starts one space before the code, I find this more aesthetic.  Then again, the standard tabset is eight spaces, so this matters less in Go.\n\nIt would be pretty silly to pick a language on the basis of that kind of superficial window dressing, of course.  But I know which one I prefer."
+  },
+  {
+    "id": 40692064,
+    "by": "scns",
+    "parent": 40689934,
+    "time": 1718479307,
+    "type": "comment",
+    "text": "I like the way Kotlin did it: fun. Gives a nice alignement of four with the space. And functional programming can be fun."
+  },
+  {
+    "id": 40691665,
+    "by": "whobre",
+    "parent": 40689934,
+    "time": 1718476128,
+    "type": "comment",
+    "text": "I\u2019ll never understand why people care about such things."
+  },
+  {
+    "id": 40689999,
+    "by": null,
+    "parent": 40689934,
+    "time": 1718461352,
+    "type": "comment",
+    "text": ""
+  },
+  {
+    "id": 40689955,
+    "by": "ziggy_star",
+    "parent": 40689934,
+    "time": 1718460828,
+    "type": "comment",
+    "text": "Oh hey, are you that Mitch?\n\nI literally just signed up to ask if anybody can recommend any good Zig codebases to read other than Tigerbeatle. How's your terminal going?\n\nEdit: The rest of the posted site seems like a treasure trove not just this one article. Was wondering how to get into Zig and here we are. Such kismet.\n\nAlmost missed it so heads up for others."
+  },
+  {
+    "id": 40691376,
+    "by": "bombela",
+    "parent": 40689856,
+    "time": 1718473960,
+    "type": "comment",
+    "text": "It's getting there eventually! https://doc.rust-lang.org/std/boxed/struct.Box.html#method.t..."
+  },
+  {
+    "id": 40691659,
+    "by": "hypeatei",
+    "parent": 40689856,
+    "time": 1718476111,
+    "type": "comment",
+    "text": "I agree, the lack of control is frustrating but on the contrary: how much software is actually going to do anything useful if allocation is failing? Designing your std library around the common case then gathering input on what memory fallible APIs should look like is smarter IMO."
+  },
+  {
+    "id": 40693506,
+    "by": "pcwalton",
+    "parent": 40689856,
+    "time": 1718494903,
+    "type": "comment",
+    "text": "Stack overflow, which is a type of allocation failure, still aborts in Zig, so it's not that simple."
+  },
+  {
+    "id": 40692725,
+    "by": "kibwen",
+    "parent": 40689856,
+    "time": 1718485839,
+    "type": "comment",
+    "text": "The Rust standard library aborts on allocation failure using the basic APIs, but Rust itself doesn't allocate. If someone wanted to write a Zig-style library in Rust, it would work just fine."
+  },
+  {
+    "id": 40689860,
+    "by": null,
+    "parent": 40689856,
+    "time": 1718459996,
+    "type": "comment",
+    "text": ""
+  },
+  {
+    "id": 40690840,
+    "by": "samatman",
+    "parent": 40690770,
+    "time": 1718469708,
+    "type": "comment",
+    "text": "It scales to complex examples as well. Retained memory would be handled with its own allocator: for a large data structure like an LRU cache, one would initialize it with a pointer to the allocator, and use that internally to manage the memory.\n\nBlocking (or rather, non-blocking, which is clearly what you meant) IO is a different story. Zig had an async system, but it had problems and got removed a couple point releases ago.  There's libxev[0] for evented programs, from Mitchell Hashimoto. It's not mature yet but it offers a good solution to single-threaded concurrency and non-blocking IO.\n\nI don't think Zig is the best choice for multithreaded programs, however, unless they're carefully engineered to share little to no memory (using message passing, for instance).  You'd have to take care of locking and atomic ops manually, and unlike memory bugs, Zig doesn't have a lot of built-in support for catching problems with that.\n\nA language with manual memory allocation isn't going to be the language of choice for writing web servers, for pretty obvious reasons. But for an application like squeezing the best performance out of a resource-constrained environment, the tradeoffs start to make sense.\n\n[0]: https://github.com/mitchellh/libxev"
+  },
+  {
+    "id": 40690797,
+    "by": "sph",
+    "parent": 40690770,
+    "time": 1718469339,
+    "type": "comment",
+    "text": "Off the top of my head, I was wondering... for software like web services, isn't it easier and faster to use a bump allocator per request, and release the whole block at the end of it? Assuming the number of concurrent requests/memory usage is known and you don't expect any massive spike.\n\nI am working on an actor language kernel, and was thinking of adopting the same strategy, i.e. using a very naive bump allocator per actor, with the idea that many actors die pretty quickly so you don't have to pay for the cost of GC most of the time. You can run the GC after a certain threshold of memory usage."
+  },
+  {
+    "id": 40690814,
+    "by": "latch",
+    "parent": 40690770,
+    "time": 1718469482,
+    "type": "comment",
+    "text": "This example came from a real world http server. Admittedly, Zig's \"web dev\" community is small, but we're trying :) I'm sure a lot could be improved in httpz, but it's filling a gap."
+  },
+  {
+    "id": 40690885,
+    "by": "anonymoushn",
+    "parent": 40690770,
+    "time": 1718470010,
+    "type": "comment",
+    "text": "You can use these patterns for per-request resources that persist across some I/O calls using async if you are on an old version of Zig or using zigcoro while you wait for the feature to return to the language. zigcoro's API is designed to make the eventual transition back to language-level async easy."
+  },
+  {
+    "id": 40690870,
+    "by": "pjmlp",
+    "parent": 40690770,
+    "time": 1718469907,
+    "type": "comment",
+    "text": "Yes, we were creating Apache and IIS plugins 25 years ago for PHP, Perl, Tcl, Coldfusion, ASP (scripting COM in VB), or C++ frameworks like ATLServer.\n\nVery few were dealing with raw memory management in C, without anything else.\n\nAnd all of this evolved into the Web application servers, and distributed computing landscape of modern times."
+  },
+  {
+    "id": 40691961,
+    "by": "forrestthewoods",
+    "parent": 40690968,
+    "time": 1718478484,
+    "type": "comment",
+    "text": "Unit tests are trivial because you can probably use a single arena that is only reset once at the end of the test. Unless the test is specifically to stress test memory in some form.\n\n> I assume the receiver then has to know it has to clone all of those values, yes?\n\nThe receiver needs to understand the lifetime any which way. If you parse a large JSON blob and wish to retain arbitrary key/values you have to understand how long they're valid for.\n\nIf you're using a garbage collection language you can not worry about it (you just have to worry about other things!). You can think about it less if the key/values are ref-counted. But for most C-like language implementations you probably have to retain either the entire parsed structure or clone the key/values you care about."
+  },
+  {
+    "id": 40691005,
+    "by": "anonymoushn",
+    "parent": 40690968,
+    "time": 1718471161,
+    "type": "comment",
+    "text": "You can pass the json deserializer an allocator that is appropriate for the lifetime of the object you want to get out of it, so often no copying is required."
+  },
+  {
+    "id": 40691010,
+    "by": "anonymoushn",
+    "parent": 40691004,
+    "time": 1718471189,
+    "type": "comment",
+    "text": "There are no automatically-invoked destructors in Zig."
+  },
+  {
+    "id": 40695312,
+    "by": "usrnm",
+    "parent": 40691004,
+    "time": 1718522777,
+    "type": "comment",
+    "text": "Because you can have an arbitrary number of object that can all be freed in O(1), instead of traversing a tree and calling individual destructors. An arena per object makes no sense"
+  },
+  {
+    "id": 40691798,
+    "by": "tapirl",
+    "parent": 40691004,
+    "time": 1718477118,
+    "type": "comment",
+    "text": "Need varies. Some memory needs to be still alive after the parse process."
+  },
+  {
+    "id": 40691479,
+    "by": "10000truths",
+    "parent": 40690471,
+    "time": 1718474769,
+    "type": "comment",
+    "text": "memset is the golden example of an easily pipelined, parallelized, predictable CPU operation - any semi-modern CPU couldn't ask for easier work to do. Zeroing 8 KB of memory is very cheap.\n\nIf we use a modern Xeon chip as an example, an AVX2 store has a throughput of 2 instructions / cycle. Doing that 256 times for 8 KB totals 128 cycles, plus a few extra cycles to account for the latency of issuing the first instruction and the last store to the L1 cache. With a 2 GHz clock frequency, it still takes less than 70 nanoseconds. For comparison, an integer divide has a worst-case latency of 90ish cycles, or 45ish nanoseconds."
+  },
+  {
+    "id": 40690976,
+    "by": "foota",
+    "parent": 40690532,
+    "time": 1718470867,
+    "type": "comment",
+    "text": "O(1) is nice, but I feel like avoiding walking a bunch of data structures is maybe most important."
+  },
+  {
+    "id": 40691960,
+    "by": "alexchamberlain",
+    "parent": 40691824,
+    "time": 1718478482,
+    "type": "comment",
+    "text": "Generally, you 0 on free in secure environments to avoid leaking secrets from 1 section of knowledge to the next. ie a request may contain a password, which the next request should not have access to."
+  },
+  {
+    "id": 40695681,
+    "by": "cageface",
+    "parent": 40695542,
+    "time": 1718528451,
+    "type": "comment",
+    "text": "Sure but is that really enough to get buy in on a whole new language? Especially when the new language still leaves open the door for so many of the critical problems with C?"
+  },
+  {
+    "id": 40697677,
+    "by": "cageface",
+    "parent": 40697644,
+    "time": 1718550920,
+    "type": "comment",
+    "text": "That's great but if you're getting paid to write that code you're not getting paid to enjoy it. You're getting paid to write code that doesn't have bugs and security holes.\n\nOur profession's tendency to take the easy way out on tech choices is eventually going to lead to the kind of regulation and certification other engineers are subject to."
+  },
+  {
+    "id": 40696445,
+    "by": "trealira",
+    "parent": 40696301,
+    "time": 1718539577,
+    "type": "comment",
+    "text": "What is UAF?"
+  },
+  {
+    "id": 40693523,
+    "by": "vram22",
+    "parent": 40692064,
+    "time": 1718495137,
+    "type": "comment",
+    "text": ">And functional programming can be fun.\n\ncan is the operative word, not is. Thinking of that other word, the m-word, that sounds like nomad. ;)\n\n/jk"
+  },
+  {
+    "id": 40691842,
+    "by": "tapirl",
+    "parent": 40691665,
+    "time": 1718477486,
+    "type": "comment",
+    "text": "Maybe someone think \"func\" listens like another word."
+  },
+  {
+    "id": 40692011,
+    "by": "akira2501",
+    "parent": 40691665,
+    "time": 1718478852,
+    "type": "comment",
+    "text": "You don't understand personal preferences?  Or you don't understand the desire to share them with your peers?  Or you can't understand why people don't just bully themselves into silence for the benefit of others?"
+  },
+  {
+    "id": 40690153,
+    "by": "slimsag",
+    "parent": 40689955,
+    "time": 1718462953,
+    "type": "comment",
+    "text": "We're working on a game engine in Zig[0]\n\nIf you're looking for interesting Zig codebases to read, you might be interested in our low-level audio input/output library[1] or our module system[2] codebase - the latter includes an entity component system and uses Zig's comptime to a great degree to enable some interesting flexibility (dependency injection, global view of the world, etc.) while maintaining a great amount of type safety in an otherwise dynamic system.\n\n[0] https://machengine.org/\n\n[1] https://github.com/hexops/mach/tree/main/src/sysaudio\n\n[2] https://github.com/hexops/mach/tree/main/src/module"
+  },
+  {
+    "id": 40689967,
+    "by": "mikemitchelldev",
+    "parent": 40689955,
+    "time": 1718460987,
+    "type": "comment",
+    "text": "No, sorry not me. Though I have signed up for an invite for that terminal by Mitchell Hashimoto (I think his name is)."
+  },
+  {
+    "id": 40693095,
+    "by": "hansvm",
+    "parent": 40691659,
+    "time": 1718489656,
+    "type": "comment",
+    "text": "Most problems have speed/memory/disk tradeoffs available. Simple coding strategies include \"if RAM then do the fast thing, else do the slightly slower thing\", \"if RAM then allocate that way, else use mmap\", \"if RAM then continue, else notify operator without throwing away all their work\", ....\n\nRust was still probably right to not expose that at first since memory is supposed be fairly transparent, but Zig forces the user to care about memory, and given that constraint it's nearly free to also inform them of problems. The stdlib is already designed (like in Rust) around allocations succeeding, since those errors are just passed to the caller, but Zig can immediately start collecting data about how people use those capabilities. At a language level, including visibility into allocation failures was IMO a good idea."
+  },
+  {
+    "id": 40696081,
+    "by": "anonymoushn",
+    "parent": 40693506,
+    "time": 1718534803,
+    "type": "comment",
+    "text": "andrewrk sees this as a failure but doesn't yet have a solution. It seems difficult to provide users with features they want, such as recursion and C interop, while also statically proving the stack is sufficiently small.\n\nIn programs that don't have stack overflows, it's nice to be able to handle allocation failures though :)"
+  },
+  {
+    "id": 40693145,
+    "by": "hansvm",
+    "parent": 40690797,
+    "time": 1718490210,
+    "type": "comment",
+    "text": "The problem _somebody_ between the hardware and your webapp has to deal with is fragmentation, and it's especially annoying with requests which don't evenly consume RAM. Your OS can map pages around that problem, but it's cheaper to have a contiguous right-sized allocation which you never re-initialize.\n\nAssuming the number of concurrent requests is known and they have bounded memory usage (the latter is application-dependant, the former can be emulated by 503-erroring excess requests, or something trickier if clients handle that poorly), yeah, just splay a bunch of bump allocators evenly throughout RAM, and don't worry about the details. It's not much faster though. The steady state for reset-arenas is that they're all right-sized contiguous bump allocators. Using that strategy, arenas are a negligible contribution to the costs of a 200k QPS/core service."
+  },
+  {
+    "id": 40691716,
+    "by": "ctxcode",
+    "parent": 40690797,
+    "time": 1718476531,
+    "type": "comment",
+    "text": "If you never cache any data. Sure, u can use a bump allocator. Otherwise it gets tricky. I havent worked with actors really, but from the looks of it, it seems like they would create alot of bottlenecks compared to coroutines. And it would probably throw all your bump allocator performance benefits out the window. As for the GC thing. You cant 'just' call a GC.. Either you use a bump allocator or you use a GC. Your GC cant steal objects from your bump allocator. It can copy it... but then the reference changes and that's a big problem."
+  },
+  {
+    "id": 40690861,
+    "by": "jerf",
+    "parent": 40690797,
+    "time": 1718469840,
+    "type": "comment",
+    "text": "Have you looked at how Erlang does memory management within its processes? You definitely can \"get away\" with a lot of things when you have actors you can reasonably expect will be small scale, if you are absolutely sure their data dies with them."
+  },
+  {
+    "id": 40697478,
+    "by": "ComputerGuru",
+    "parent": 40691961,
+    "time": 1718549127,
+    "type": "comment",
+    "text": "I assume the following is perfectly doable from a technical perspective but is there any community support for using multiple allocators in this case to, eg parse general state to an arena and specific variables you want to use thereafter to a different allocator to remain long lived?"
+  },
+  {
+    "id": 40692357,
+    "by": "saagarjha",
+    "parent": 40691005,
+    "time": 1718482048,
+    "type": "comment",
+    "text": "Right, but that means you lose the simplicity and performance benefits of an arena allocator."
+  },
+  {
+    "id": 40692362,
+    "by": "saagarjha",
+    "parent": 40691010,
+    "time": 1718482096,
+    "type": "comment",
+    "text": "Perhaps if this was added it would prove to be a better solution in this case?"
+  },
+  {
+    "id": 40692825,
+    "by": "toast0",
+    "parent": 40691479,
+    "time": 1718486751,
+    "type": "comment",
+    "text": "Zeroing memory is very cheap, but not zeroing it is even cheaper.\n\nZeroing memory on deallocation can be important for sensitive data. Otherwise, it makes more sense to zero on allocation if you know that it's needed because the allocated structure will be used without initilazation and the memory isn't zero by guarantee (most OSes guarantee newly allocated memory will be zero, and have a process to zero pages in the background when possible)"
+  },
+  {
+    "id": 40691918,
+    "by": "celrod",
+    "parent": 40691479,
+    "time": 1718478047,
+    "type": "comment",
+    "text": "This memory is now the least recently used in the L1 cache, despite being freed by the allocator, meaning it probably isn't being used again.\n\nIf it was freed after already being removed from the L1 cache, then you also need to evict other L1 cache contents and wait for it to be read into L1 so you can write to it.\n\n128 cycles is a generous estimate, and ignores the costs to the rest of the program."
+  },
+  {
+    "id": 40691972,
+    "by": "alexchamberlain",
+    "parent": 40691479,
+    "time": 1718478595,
+    "type": "comment",
+    "text": "This might be a stupid question, but why isn't zeroing 8KB of memory a single instruction? It must be so common as to be worthy that all the layers of memory (and indirection) to understand that."
+  },
+  {
+    "id": 40692889,
+    "by": "secondcoming",
+    "parent": 40691479,
+    "time": 1718487280,
+    "type": "comment",
+    "text": "compilers are probably going to remove that memset."
+  },
+  {
+    "id": 40691118,
+    "by": "elvircrn",
+    "parent": 40690976,
+    "time": 1718472176,
+    "type": "comment",
+    "text": "Any papers/blogs/SO answers covering this?"
+  },
+  {
+    "id": 40696571,
+    "by": "tapirl",
+    "parent": 40691960,
+    "time": 1718541195,
+    "type": "comment",
+    "text": "Good reason. But I think it is not the responsibility of memory allocators to do the zero work. It is what the application code should do."
+  },
+  {
+    "id": 40697174,
+    "by": "flohofwoe",
+    "parent": 40695681,
+    "time": 1718546751,
+    "type": "comment",
+    "text": "Dangling references is about the only C problem that Zig doesn't fix with language/compiler features, everything else is taken care of and mostly in a quite elegant and minimalistic way. Also Zig doesn't need to replace C to be successful, just augment it - and for that it's a already a really good choice."
+  },
+  {
+    "id": 40696898,
+    "by": "throwawaymaths",
+    "parent": 40695681,
+    "time": 1718544420,
+    "type": "comment",
+    "text": "I mean zig really leaves open ONE door, which is temporal memory safety.\n\nIt is likely that zig will solve this.  Rust says you must solve this with the type system.  I'm not convinced that is the case."
+  },
+  {
+    "id": 40786032,
+    "by": "deagle50",
+    "parent": 40697677,
+    "time": 1719305012,
+    "type": "comment",
+    "text": "Some people want to enjoy work. And  it likely they're referring to personal projects."
+  },
+  {
+    "id": 40696760,
+    "by": "pjmlp",
+    "parent": 40696445,
+    "time": 1718543152,
+    "type": "comment",
+    "text": "Use After Free."
+  },
+  {
+    "id": 40690167,
+    "by": "ziggy_star",
+    "parent": 40690153,
+    "time": 1718463104,
+    "type": "comment",
+    "text": "Thanks!"
+  },
+  {
+    "id": 40692871,
+    "by": "anonymoushn",
+    "parent": 40691716,
+    "time": 1718487127,
+    "type": "comment",
+    "text": "I think this comment assumes that you're using one allocator, but it's probably normal in Zig to use one allocator for your caches, and another allocator for your per-request state, with one instance of the latter sort of allocator for each execution context that handles requests (probably coroutines). So you can just have both, and the stuff that can go in the bump allocator does, and concurrent requests don't step on each others toes."
+  },
+  {
+    "id": 40696050,
+    "by": "sph",
+    "parent": 40690861,
+    "time": 1718534330,
+    "type": "comment",
+    "text": "The trick to Erlang's memory management is that data is immutable and never shared, so all the complication and contention around GC and atomic locks just disappear."
+  },
+  {
+    "id": 40692802,
+    "by": "anonymoushn",
+    "parent": 40692357,
+    "time": 1718486517,
+    "type": "comment",
+    "text": "I've mainly written unusual code that allocates a bunch of FixedBufferAlocators up front and clears each of them according to their own lifecycles. I agree that more typical code would reach for a GPA or something here. If you're using simdjzon, the tape and strings will be allocated contiguously within a pair of buffers (and then if you actually want to copy from the tape to your own struct containing slices or pointers then you'll have to decide where that goes), but the std json stuff will just repeatedly call whatever allocator you give it."
+  },
+  {
+    "id": 40692838,
+    "by": "anonymoushn",
+    "parent": 40692362,
+    "time": 1718486897,
+    "type": "comment",
+    "text": "It would prevent you from writing the bug at the top of the thread.\n\nI have stopped considering this sort of thing as a potential addition to the language because the BDFL doesn't like it. So realistically we must remember to write reset, or defer deinit, etc. This sort of case hurts a little, but people who are used to RAII will experience more pain in cases where they want to return the value or store it somewhere and some other code gains responsibility for deinitializing it eventually."
+  },
+  {
+    "id": 40693655,
+    "by": "pharrington",
+    "parent": 40692362,
+    "time": 1718496962,
+    "type": "comment",
+    "text": "One of Zig's design goals is to have as little implicit behavior as possible."
+  },
+  {
+    "id": 40693136,
+    "by": "10000truths",
+    "parent": 40692825,
+    "time": 1718490132,
+    "type": "comment",
+    "text": "Sure, but in most practical applications where an HTTP server is involved, zeroing the request/response buffer memory is very unlikely to ever be your bottleneck. Even at 10K RPS per core, your per-request CPU time budget is 100 microseconds. Zeroing memory will only account for a fraction of a percentage of that.\n\nIf you're exposing an HTTP API to clients, it's likely that any response's contents will contain sensitive client-specific data. If memory corruption bugs are more likely than bottlenecking on zeroing out your request/response buffer, then zeroing the request/response buffer is a good idea, until proven otherwise by benchmarks or profiling."
+  },
+  {
+    "id": 40692583,
+    "by": "astrange",
+    "parent": 40691918,
+    "time": 1718484410,
+    "type": "comment",
+    "text": "You can use non-temporal writes to avoid this, and some CPUs have an instruction that zeroes a cache line. It's not expensive to do this."
+  },
+  {
+    "id": 40692385,
+    "by": "10000truths",
+    "parent": 40691918,
+    "time": 1718482307,
+    "type": "comment",
+    "text": "The worker is already reading/writing to the buffer memory to service each incoming HTTP request, whether the memory is zeroed or not. The side effects on the CPU cache are insubstantial."
+  },
+  {
+    "id": 40692586,
+    "by": "astrange",
+    "parent": 40691972,
+    "time": 1718484460,
+    "type": "comment",
+    "text": "If the memory is above the size of a page, you can tell the VM to drop the page and give you a new zero filled one instead."
+  },
+  {
+    "id": 40693499,
+    "by": "pcwalton",
+    "parent": 40691972,
+    "time": 1718494695,
+    "type": "comment",
+    "text": "128-bit or 256-bit memsets via SIMD instructions are sufficient to saturate RAM bandwidth, so there wouldn't be much of a gain from having a dedicated instruction.\n\n(By the way, x86 does have a dedicated instruction--rep stosb--but compilers differ as to how often they use it, for the reason cited above.)"
+  },
+  {
+    "id": 40692409,
+    "by": "saagarjha",
+    "parent": 40691972,
+    "time": 1718482566,
+    "type": "comment",
+    "text": "Zeroing something that large is not typical. That said, some architectures have optimized zeroing instructions, such as dc zva on ARM."
+  },
+  {
+    "id": 40694260,
+    "by": "olliej",
+    "parent": 40692889,
+    "time": 1718504936,
+    "type": "comment",
+    "text": "Compilers can remove the memset if they can show it is overwritten prior to use (though C and C++ UB could technically make it possible to skip padding they don\u2019t), or it isn\u2019t used (in which case we go back to non-zero\u2019d memory again which in this scenario we\u2019re trying to avoid).\n\nThere are various _s variants of memset, etc that require the compiler to perform the operations even if it \u201cproves\u201d the data cannot be read.\n\nAnd finally modern hardware has mechanisms to say \u201cthis is now zero\u201d and not actually zero the memory and instead just tell the MMU that the region is now zero (which removes the cpu time and cache impact of accessing the memory directly).\n\nOn macOS and iOS I believe all memory is now zero\u2019d on free and I think malloc ostensibly therefore guarantees zero\u2019d memory (the problem I think is whether calloc tries to rely on that behavior, because then calloc can produce non-zero memory courtesy of a buffer overrun/UaF after free has ostensibly zero\u2019d memory)"
+  },
+  {
+    "id": 40692930,
+    "by": "josephg",
+    "parent": 40692889,
+    "time": 1718487988,
+    "type": "comment",
+    "text": "In C, you can use explicit_bzero to make sure the instructions aren\u2019t removed by the optimiser:\n\nhttps://man7.org/linux/man-pages/man3/bzero.3.html"
+  },
+  {
+    "id": 40692676,
+    "by": "foota",
+    "parent": 40691118,
+    "time": 1718485402,
+    "type": "comment",
+    "text": "I don't have anything for you, but if you have some normally allocated hierarchal data structures in order to free them you'll have to go through their members, chase pointers, etc., to figure out the addresses to free, then call free on them in sequence. That's all going to be a lot more expensive than just memsetting a bunch of data to zero, which you can do at whatever the speed of your cores memory bandwidth is."
+  },
+  {
+    "id": 40692374,
+    "by": "saagarjha",
+    "parent": 40691118,
+    "time": 1718482202,
+    "type": "comment",
+    "text": "What are you looking for? Bump allocators are quite simple, compared to typical allocators at least."
+  },
+  {
+    "id": 40697076,
+    "by": "alexchamberlain",
+    "parent": 40696571,
+    "time": 1718545925,
+    "type": "comment",
+    "text": "Depends where you draw the line. An arena allocator per request needs to be managed at least by an app framework, if not the application. It's all layers of abstraction, and one of those layers needs to 0 memory."
+  },
+  {
+    "id": 40715088,
+    "by": "kaba0",
+    "parent": 40696898,
+    "time": 1718696506,
+    "type": "comment",
+    "text": "Also, it doesn\u2019t really have a solution. There are safe ways to concurrently access the same memory region, that rust disallows without unsafe, and if you are writing a high-performance language runtime you might well need these features."
+  },
+  {
+    "id": 40696367,
+    "by": "mst",
+    "parent": 40696050,
+    "time": 1718538568,
+    "type": "comment",
+    "text": "The key thing (as I understand it) is that each process naturally has a relatively small private set of data, so Erlang can use a stop-the-process semispace copying collection strategy and it's fast enough to work out fine.\n\nSince nothing can be writing to it during that anyway, I'm not sure the language level immutability makes a lot of difference to GC itself."
+  },
+  {
+    "id": 40700626,
+    "by": "saagarjha",
+    "parent": 40692802,
+    "time": 1718576710,
+    "type": "comment",
+    "text": "Well, see, the problem is that you\u2019re going to have to keep the allocator alive for the entire lifetime you use any data whatsoever from the JSON. Or clone it manually. Both seem like they largely negate any benefit you get from using it?"
+  },
+  {
+    "id": 40694315,
+    "by": "i4k",
+    "parent": 40692838,
+    "time": 1718506069,
+    "type": "comment",
+    "text": "On the other hand, is more clear where things are released. When over relying on destructors, often it becomes trick to known when it happens and in which order. This kind of trade off is important to take into consideration depending on the project."
+  },
+  {
+    "id": 40694646,
+    "by": "saagarjha",
+    "parent": 40693655,
+    "time": 1718511501,
+    "type": "comment",
+    "text": "I am well aware."
+  },
+  {
+    "id": 40693704,
+    "by": "adgjlsfhk1",
+    "parent": 40693136,
+    "time": 1718497567,
+    "type": "comment",
+    "text": "Zeroing on allocation is much more sensible though because that way you preload the memory into your caches as opposed to on deallocation where you bring memory into cache that you know you no longer care about. Also if you do the zero on allocation, the compiler can delete it if it can prove that you write to the memory before reading to it."
+  },
+  {
+    "id": 40693543,
+    "by": "celrod",
+    "parent": 40692583,
+    "time": 1718495485,
+    "type": "comment",
+    "text": "Nontemporal writes are substantially slower, e.g. with avx512 you can do 1 64 byte nontemporal write every 5 or so clock cycles. That puts you at >= 640 cycles for 8 KiB.\nhttps://uops.info/html-instr/VMOVNTPS_M512_ZMM.html"
+  },
+  {
+    "id": 40692925,
+    "by": "josephg",
+    "parent": 40692586,
+    "time": 1718487931,
+    "type": "comment",
+    "text": "For 8kb? Syscalling in to the kernel, updating the processes\u2019s memory map and then later faulting is probably slower by an order of magnitude or more compared to just setting those bytes to zero.\n\nMemcpy, bzero and friends are insanely fast. Practically free when those bytes are in the cpu\u2019s cache already."
+  },
+  {
+    "id": 40696090,
+    "by": "anonymoushn",
+    "parent": 40693499,
+    "time": 1718534868,
+    "type": "comment",
+    "text": "Supposedly rep movsb is faster than SIMD stores on very recent chips, for cases where you aren't actually hitting RAM with all your writes."
+  },
+  {
+    "id": 40694757,
+    "by": "tubs",
+    "parent": 40693499,
+    "time": 1718513354,
+    "type": "comment",
+    "text": "The gain is in power efficiency.\n\nArm64 provides `dc zva` for this."
+  },
+  {
+    "id": 40699920,
+    "by": "pjmlp",
+    "parent": 40692930,
+    "time": 1718570456,
+    "type": "comment",
+    "text": ">  Marked as LEGACY in POSIX.1-2001.  Removed in POSIX.1-2008.\n\nIn Linux you mean."
+  },
+  {
+    "id": 40700829,
+    "by": "atiedebee",
+    "parent": 40692930,
+    "time": 1718579074,
+    "type": "comment",
+    "text": "The only standard explicit memset is in C23"
+  },
+  {
+    "id": 40692986,
+    "by": "josephg",
+    "parent": 40692676,
+    "time": 1718488600,
+    "type": "comment",
+    "text": "Yep. And you often don\u2019t even need to zero the data.\n\nGenerally, no paper or SO answer will tell you where your program spends its time. Learn to use profiling tools, and experiment with stuff like this. Try out arenas. Benchmark before and after and see what kind of real performance difference it makes in your own program."
+  },
+  {
+    "id": 40714936,
+    "by": "tapirl",
+    "parent": 40697076,
+    "time": 1718694830,
+    "type": "comment",
+    "text": "The arena allocator implementation for general uses absolutely should not do the zero work. This is specific use case, which can be implemented in an app-specific custom allocator."
+  },
+  {
+    "id": 40727368,
+    "by": "throwawaymaths",
+    "parent": 40715088,
+    "time": 1718797905,
+    "type": "comment",
+    "text": "Yeah but you'll still need something to live around the high performance features and a mechanism to check temporal memory safety would be nice."
+  },
+  {
+    "id": 40695784,
+    "by": "juliangmp",
+    "parent": 40694315,
+    "time": 1718529970,
+    "type": "comment",
+    "text": "Maybe I'm too used to C++ and Rust but I don't find it tricky at all.\nIts very clearly defined when a destructor (or fn drop) is called as well as the order (inverse allocation order).\n\nWhat I would like to see would be some way of forcing users to manually call the dtor/drop. \nSo when I use a type like that I have to manually decide when it gets destroyed, and have actual compile checks that I do destroy the object in every code path."
+  },
+  {
+    "id": 40694192,
+    "by": "astrange",
+    "parent": 40693543,
+    "time": 1718503847,
+    "type": "comment",
+    "text": "Well, the point of a non-temporal write kind of is that you don't care how fast it is. (Since if it was being read again anytime soon, you'd want it in the cache.)\n\nBut yes, it can be an over-optimization."
+  },
+  {
+    "id": 40693205,
+    "by": "astrange",
+    "parent": 40692925,
+    "time": 1718490898,
+    "type": "comment",
+    "text": "So don't syscall. Darwin has a system similar to io_uring for this.\n\n(But it also has a 16KB page size.)"
+  },
+  {
+    "id": 40715311,
+    "by": "alexchamberlain",
+    "parent": 40714936,
+    "time": 1718698832,
+    "type": "comment",
+    "text": "That's not what I said. My point was that an arena allocator has to be managed at a relatively high level. Similarly, an allocator responsible for 0 on free would be managed at a similar level. They are orthogonal concepts as you say, but there's no reason 0 on free can't be managed by an allocator."
+  },
+  {
+    "id": 40697059,
+    "by": "OskarS",
+    "parent": 40695784,
+    "time": 1718545779,
+    "type": "comment",
+    "text": "I will admit that I really miss the \"value semantics\" thing that RAII gives you when working in Zig. A good example is collections, like hash tables or whatever: ownership is super clear in C++/Rust. When the hash tables goes away, all the contained values goes away, because the table owns its contents. When you assign a key/value, you don't have to consider what happens to the old key/value (if there was one), RAII just takes care of it. A type that manages a resource has value semantics just like \"primitive\" types, you don't have to worry.\n\nNot so in Zig: whenever you deal with collections where either the keys or values manages a resource (i.e. does not have value semantics), you have to be incredibly careful, because you have to consider lifetimes of the HashMap and the keys/values separately. A function like HashMap.put is sort of terrifying for this reason, very easy to create a memory leak.\n\nI get why Zig does it though, and I don't think adding C++/Rust style value semantics into the language is a good idea. But it certainly sometimes makes it more challenging to work in."
+  },
+  {
+    "id": 40696014,
+    "by": "anonymoushn",
+    "parent": 40695784,
+    "time": 1718533850,
+    "type": "comment",
+    "text": "Among systems languages, I've mostly used C and Zig. I don't think dtor order is tricky so much as I think that defaulting to fine-grained automatic resource management including running a lot of destructors causes programs that use this default to pay large costs at runtime :(\n\nI think the latter problem is impossible, you end up needing RAII or a type-level lifetime system that can't express a lot of correct programs. I would like something that prevents \"accidentally didn't deinit\" in simple cases, but it probably wouldn't prevent \"accidentally didn't call reset on your FixedBufferAllocator\" because the tooling doesn't know about your request lifecycle."
+  },
+  {
+    "id": 40695172,
+    "by": "josephg",
+    "parent": 40693205,
+    "time": 1718520763,
+    "type": "comment",
+    "text": "Probably still cause a page fault when the memory is re-accessed though. I suspect even using io_uring will still be a lot slower than bzero if you're just zeroing out 2 pages of memory. Zeroing memory is really fast."
+  },
+  {
+    "id": 40696888,
+    "by": "throwawaymaths",
+    "parent": 40696014,
+    "time": 1718544336,
+    "type": "comment",
+    "text": "You want a code analyzer on top of a language like zig.  I think people think it's hard because it would really be hard for C. Probably would be MUCH easier in zig."
+  }
+]
