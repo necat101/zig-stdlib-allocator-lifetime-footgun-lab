@@ -1,5 +1,10 @@
 const std = @import("std");
-pub fn main() !void {
-    std.debug.print("testing_allocator_expected_leak_marker: ok
-", .{});
+
+const std = @import("std");
+test "expected_leak" {
+    const a = std.testing.allocator;
+    const mem = try a.alloc(u8, 16);
+    _ = mem;
+    // intentionally NOT freed — test runner should detect leak
+    // this is expected_nonzero_leak_detected, not a lab failure
 }

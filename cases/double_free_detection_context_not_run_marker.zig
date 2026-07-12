@@ -1,7 +1,8 @@
 const std = @import("std");
-// double_free_detection_context_not_run_marker — context only, NOT RUN (no use-after-free / no UB)
-// documents lifetime relationship without dereferencing invalid memory
+
+// double_free_detection_context_not_run_marker — CONTEXT ONLY
+// Uncontrolled double free is UB. Do not perform.
+// Debug allocators may detect double free in test mode.
 pub fn main() !void {
-    std.debug.print("double_free_detection_context_not_run_marker: context_only_not_run
-", .{});
+    std.debug.print("double_free_detection_context_not_run_marker: context_only_not_run no_ub\n", .{});
 }
